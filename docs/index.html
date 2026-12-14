@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fear Ripeness Index</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #ffffff; --ink: #1c1c1a; --ink2: #5d5c57; --ink3: #8a8882;
+    --line: #e6e4de; --track: #ecebe6; --grid: #efeee9;
+    --fear: #257de0; --stress: #f47230; --needle: #1c1c1a;
+    --zone-watch: #f2c14e; --zone-ripe: #e0533a; --zone-stress: #f6a679;
+    --calm-bg: #eeede8; --calm-ink: #5d5c57;
+    --watch-bg: #fdf0cc; --watch-ink: #7a5600;
+    --over-bg: #d9f2e3; --over-ink: #0f6b3a;
+    --just-bg: #e3e1db; --just-ink: #3d3c38;
+    --turn-bg: #d4eefa; --turn-ink: #0b5a7a;
+    --band-over: rgba(15,155,85,.16); --band-just: rgba(60,60,60,.14); --band-turn: rgba(11,120,170,.15);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413; --card: #1e1e1c; --ink: #f0efea; --ink2: #b4b2aa; --ink3: #85837c;
+      --line: #2f2f2c; --track: #2c2c29; --grid: #282826;
+      --fear: #5a9ff0; --stress: #f7894f; --needle: #f0efea;
+      --zone-watch: #d9a83a; --zone-ripe: #e86a52; --zone-stress: #c9774a;
+      --calm-bg: #2c2c29; --calm-ink: #b4b2aa;
+      --watch-bg: #4a3a10; --watch-ink: #f6d98a;
+      --over-bg: #12402a; --over-ink: #8fe0b2;
+      --just-bg: #3a3a36; --just-ink: #dedcd5;
+      --turn-bg: #0f3a4d; --turn-ink: #9fd8f0;
+      --band-over: rgba(80,200,130,.12); --band-just: rgba(200,200,200,.10); --band-turn: rgba(80,170,220,.12);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         -webkit-font-smoothing: antialiased; }
+  main { max-width: 1040px; margin: 0 auto; padding: 20px 14px 48px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -.01em; }
+  .updated { color: var(--ink3); font-size: 13px; }
+  .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .mkt { font-size: 18px; font-weight: 650; }
+  .px { color: var(--ink2); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .pill { display: inline-block; padding: 5px 11px; border-radius: 999px; font-weight: 650; font-size: 13px; white-space: nowrap; }
+  .s-Calm { background: var(--calm-bg); color: var(--calm-ink); }
+  .s-Watching { background: var(--watch-bg); color: var(--watch-ink); }
+  .s-Ripe---overdone { background: var(--over-bg); color: var(--over-ink); }
+  .s-Ripe---justified { background: var(--just-bg); color: var(--just-ink); }
+  .s-Turning { background: var(--turn-bg); color: var(--turn-ink); }
+  .meaning { margin: 10px 0 2px; color: var(--ink2); font-size: 14px; }
+  .note { margin: 8px 0 0; font-size: 13px; color: var(--watch-ink); background: var(--watch-bg); padding: 7px 10px; border-radius: 8px; }
+  .dials { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .dial { text-align: center; }
+  .dial svg { width: 100%; max-width: 220px; height: auto; display: block; margin: 0 auto; }
+  .dial .lbl { font-size: 13px; color: var(--ink2); margin-top: -4px; }
+  .chg { font-size: 12px; color: var(--ink3); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .chg b { font-weight: 600; color: var(--ink2); }
+  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink3); margin: 18px 0 8px; font-weight: 650; }
+  .pips { display: grid; gap: 6px; }
+  .pip { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink2); }
+  .pip i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink3); flex: none; }
+  .pip.on { color: var(--ink); }
+  .pip.on i { background: var(--turn-ink); border-color: var(--turn-ink); }
+  .chip { display: inline-flex; gap: 6px; align-items: center; margin-top: 10px; font-size: 13px; padding: 5px 10px; border-radius: 8px; background: var(--calm-bg); color: var(--ink2); font-variant-numeric: tabular-nums; }
+  .bars { display: grid; gap: 7px; }
+  .bar { display: grid; grid-template-columns: minmax(110px, 1.2fr) 2fr 34px; gap: 8px; align-items: center; font-size: 13.5px; }
+  .bar .name { color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .tr { height: 8px; background: var(--track); border-radius: 4px; position: relative; overflow: hidden; }
+  .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+  .bar .v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .bar.na .v { color: var(--ink3); font-weight: 400; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--ink2); font-size: 14px; font-weight: 600; padding: 4px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th { text-align: left; color: var(--ink3); font-weight: 600; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.n, th.n { text-align: right; }
+  tr.cur td { background: var(--calm-bg); font-weight: 600; }
+  .tbl { overflow-x: auto; }
+  .chart { position: relative; }
+  .chart svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+  .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+         padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; display: none; font-variant-numeric: tabular-nums; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink2); margin: 2px 0 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+  .legend i.sq { width: 11px; height: 11px; border-radius: 2px; }
+  .muted { color: var(--ink3); font-size: 13px; }
+  .how { margin-top: 16px; }
+  .how p, .how li { color: var(--ink2); font-size: 14px; }
+  .ok { color: var(--over-ink); } .bad { color: var(--zone-ripe); }
+  .err { padding: 20px; background: var(--card); border-radius: 12px; border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Fear Ripeness Index</h1>
+    <div class="updated" id="updated">Loading…</div>
+  </header>
+  <div class="grid" id="markets"></div>
+
+  <section class="card how">
+    <details>
+      <summary>How to read this</summary>
+      <p><b>Fear</b> (blue dial) is how scared the market is: volatility, breadth, drawdown, sentiment, funding. Each input is ranked 0–100 against its own last 5 years.</p>
+      <p><b>Stress</b> (orange dial) is whether the fear is justified by slow-moving damage: persistent credit weakness, high-yield spreads, financial conditions, Fed tightening, jobless claims, and for crypto, stablecoin supply and network activity.</p>
+      <ul>
+        <li><b>Calm</b>: nothing unusual.</li>
+        <li><b>Watching</b>: fear is elevated. Build the shopping list.</li>
+        <li><b>Ripe – overdone</b>: fear is extreme, stress is contained. Historically the best zone to start scaling in.</li>
+        <li><b>Ripe – justified</b>: fear is extreme and stress is high (2008, FTX type). Scale in smaller and slower.</li>
+        <li><b>Turning</b>: was ripe within 30 days and at least 2 of 3 exhaustion signals are on.</li>
+      </ul>
+      <p>Crypto only counts as Ripe once BTC MVRV is below 1, meaning the average holder is underwater.</p>
+    </details>
+    <details>
+      <summary>Data sources</summary>
+      <div class="tbl"><table id="sources"></table></div>
+    </details>
+  </section>
+</main>
+
+<script>
+const fmt = (v, d = 0) => v == null ? "–" : Number(v).toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d});
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const stateClass = s => "s-" + String(s).replace(/[^A-Za-z]/g, "-");
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+
+// ---------- dial
+function dial(value, label, kind, levels, changes) {
+  const W = 220, H = 140, cx = 110, cy = 112, r = 86, sw = 16;
+  const ang = v => Math.PI * (1 - Math.max(0, Math.min(100, v)) / 100);
+  const pt = (v, rr) => [cx + rr * Math.cos(ang(v)), cy - rr * Math.sin(ang(v))];
+  const arc = (a, b, color) => {
+    const [x1, y1] = pt(a, r), [x2, y2] = pt(b, r);
+    return `<path d="M${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2}" stroke="${color}" stroke-width="${sw}" fill="none"/>`;
+  };
+  const zones = kind === "fear"
+    ? [[0, levels.watch, css("--track")], [levels.watch, levels.ripe, css("--zone-watch")], [levels.ripe, 100, css("--zone-ripe")]]
+    : [[0, levels.justified, css("--track")], [levels.justified, 100, css("--zone-stress")]];
+  const gaps = zones.map(([a, b, c], i) => arc(a + (i ? 0.6 : 0), b - (i < zones.length - 1 ? 0.6 : 0), c)).join("");
+  const v = value ?? 0;
+  const [ax, ay] = pt(v, r - sw / 2 - 7), [bx, by] = pt(v, r + sw / 2 + 3);
+  const color = kind === "fear" ? css("--fear") : css("--stress");
+  const ticks = (kind === "fear" ? [levels.watch, levels.ripe] : [levels.justified]).map(t => {
+    const [tx, ty] = pt(t, r + sw / 2 + 10);
+    return `<text x="${tx}" y="${ty + 4}" font-size="11" text-anchor="middle" fill="${css("--ink3")}">${t}</text>`;
+  }).join("");
+  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label} ${fmt(value)} of 100">
+      ${gaps}${ticks}
+      <line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${css("--card")}" stroke-width="9" stroke-linecap="round"/>
+      <line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${css("--needle")}" stroke-width="4.5" stroke-linecap="round"/>
+      <text x="${cx}" y="${cy - 8}" text-anchor="middle" font-size="44" font-weight="700" fill="${color}" style="font-variant-numeric:tabular-nums">${fmt(value)}</text>
+      <text x="${cx - r}" y="${cy + 16}" text-anchor="middle" font-size="11" fill="${css("--ink3")}">0</text>
+      <text x="${cx + r}" y="${cy + 16}" text-anchor="middle" font-size="11" fill="${css("--ink3")}">100</text>
+    </svg>`;
+  const ch = changes ? `<div class="chg">${changes.map(([k, d]) => d == null ? "" :
+      `${k} <b>${d > 0 ? "+" : ""}${fmt(d)}</b>`).filter(Boolean).join(" · ")}</div>` : "";
+  return `<div class="dial">${svg}<div class="lbl">${label}</div>${ch}</div>`;
+}
+
+// ---------- bars
+function bars(items, color) {
+  return `<div class="bars">${items.map(b => `
+    <div class="bar ${b.v == null ? "na" : ""}" title="${b.title ?? b.name}">
+      <span class="name">${b.name}</span>
+      <span class="tr"><span class="fill" style="width:${b.v ?? 0}%;background:${color}"></span></span>
+      <span class="v">${b.v == null ? "n/a" : fmt(b.v)}</span>
+    </div>`).join("")}</div>`;
+}
+
+// ---------- history chart (price panel + fear/stress panel, shared hover)
+function historyChart(host, m) {
+  const H = m.history; if (!H.length) return;
+  const W = Math.max(320, Math.round(host.clientWidth || 640)), P = {l: 40, r: 8}, h1 = 110, h2 = 150, gap = 26, top = 8;
+  const y2top = top + h1 + gap, Htot = y2top + h2 + 22;
+  const svg = el("svg", {viewBox: `0 0 ${W} ${Htot}`, role: "img", "aria-label": `${m.name} price, fear and stress, last 3 years`});
+  const n = H.length, x = i => P.l + (W - P.l - P.r) * i / (n - 1);
+  const prices = H.map(r => r[1]).filter(v => v != null);
+  const lo = Math.log(Math.min(...prices)), hi = Math.log(Math.max(...prices));
+  const yP = v => top + h1 - (Math.log(v) - lo) / (hi - lo || 1) * h1;
+  const yF = v => y2top + h2 - v / 100 * h2;
+  // state bands
+  const band = {"Ripe - overdone": "--band-over", "Ripe - justified": "--band-just", "Turning": "--band-turn"};
+  let i0 = 0;
+  for (let i = 1; i <= n; i++) {
+    if (i === n || H[i][4] !== H[i0][4]) {
+      const c = band[H[i0][4]];
+      if (c) for (const [yy, hh] of [[top, h1], [y2top, h2]])
+        el("rect", {x: x(i0), y: yy, width: Math.max(x(i - 1) - x(i0), 2), height: hh, fill: css(c)}, svg);
+      i0 = i;
+    }
+  }
+  // grids + axis labels
+  const g = (y, t) => { el("line", {x1: P.l, x2: W - P.r, y1: y, y2: y, stroke: css("--grid")}, svg);
+    const tx = el("text", {x: P.l - 6, y: y + 4, "text-anchor": "end", "font-size": 11, fill: css("--ink3")}, svg); tx.textContent = t; };
+  for (const f of [0, .5, 1]) { const v = Math.exp(lo + (hi - lo) * f); g(yP(v), fmt(v, v < 100 ? 1 : 0)); }
+  for (const v of [0, 50, 100]) g(yF(v), v);
+  el("line", {x1: P.l, x2: W - P.r, y1: yF(m.levels.ripe), y2: yF(m.levels.ripe), stroke: css("--ink3"), "stroke-dasharray": "4 4"}, svg);
+  // year labels
+  let lastY = "";
+  H.forEach((r, i) => { const yr = r[0].slice(0, 4); if (yr !== lastY && r[0].slice(5, 7) <= "01") {
+    const t = el("text", {x: x(i), y: Htot - 4, "text-anchor": "middle", "font-size": 11, fill: css("--ink3")}, svg); t.textContent = yr; }
+    if (yr !== lastY) lastY = yr; });
+  const path = (idx, yf, color) => {
+    let d = "", pen = false;
+    H.forEach((r, i) => { const v = r[idx]; if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + x(i).toFixed(1) + "," + yf(v).toFixed(1); pen = true; });
+    el("path", {d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round"}, svg);
+  };
+  path(1, yP, css("--ink2"));
+  path(3, yF, css("--stress"));
+  path(2, yF, css("--fear"));
+  // hover
+  const cross = el("line", {y1: top, y2: y2top + h2, stroke: css("--ink3"), "stroke-width": 1, visibility: "hidden"}, svg);
+  const dots = [[2, yF, "--fear"], [3, yF, "--stress"], [1, yP, "--ink2"]].map(([k, yf, c]) =>
+    [k, yf, el("circle", {r: 4, fill: css(c), stroke: css("--card"), "stroke-width": 2, visibility: "hidden"}, svg)]);
+  const hit = el("rect", {x: P.l, y: 0, width: W - P.l - P.r, height: Htot, fill: "transparent"}, svg);
+  host.appendChild(svg);
+  const tip = document.createElement("div"); tip.className = "tip"; host.appendChild(tip);
+  const move = ev => {
+    const b = svg.getBoundingClientRect(), cxp = (ev.touches ? ev.touches[0].clientX : ev.clientX) - b.left;
+    const sx = cxp * W / b.width, i = Math.max(0, Math.min(n - 1, Math.round((sx - P.l) / (W - P.l - P.r) * (n - 1))));
+    const r = H[i];
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    dots.forEach(([k, yf, c]) => { if (r[k] == null) return c.setAttribute("visibility", "hidden");
+      c.setAttribute("cx", x(i)); c.setAttribute("cy", yf(r[k])); c.setAttribute("visibility", "visible"); });
+    tip.innerHTML = `<b>${r[0]}</b> · ${r[4]}<br>Fear <b style="color:${css("--fear")}">${fmt(r[2])}</b> · Stress <b style="color:${css("--stress")}">${fmt(r[3])}</b><br>Price ${fmt(r[1], r[1] < 100 ? 2 : 0)}`;
+    tip.style.display = "block";
+    const px = x(i) * b.width / W;
+    tip.style.left = Math.min(Math.max(px - tip.offsetWidth / 2, 0), b.width - tip.offsetWidth) + "px";
+    tip.style.top = "-6px";
+  };
+  const out = () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); dots.forEach(d => d[2].setAttribute("visibility", "hidden")); };
+  hit.addEventListener("mousemove", move); hit.addEventListener("touchmove", move, {passive: true});
+  hit.addEventListener("touchstart", move, {passive: true});
+  hit.addEventListener("mouseleave", out); hit.addEventListener("touchend", () => setTimeout(out, 1500));
+}
+
+// ---------- market card
+function card(m) {
+  const title = m.name === "equity" ? "Equities" : "Crypto";
+  const ticker = m.name === "equity" ? "S&P 500" : "BTC";
+  const fearBuckets = m.buckets.filter(b => b.layer === "fear").map(b => ({name: b.name, v: b.score}));
+  const stressBuckets = m.buckets.filter(b => b.layer === "stress").map(b => ({name: b.name, v: b.score}));
+  const inputs = layer => m.inputs.filter(x => x.layer === layer).map(x => `
+      <tr><td>${x.label}</td><td class="n">${x.raw == null ? "–" : fmt(x.raw, Math.abs(x.raw) < 10 ? 2 : 1)}</td>
+      <td class="n"><b>${x.pct == null ? "n/a" : fmt(x.pct)}</b></td></tr>`).join("");
+  const bt = m.backtest.filter(r => !String(r.State).startsWith("Ripe (")).map(r => `
+      <tr class="${r.State === m.state ? "cur" : ""}"><td>${r.State.replace("All days (baseline)", "All days")}</td>
+      <td class="n">${r.Episodes == null ? "" : fmt(r.Episodes)}</td>
+      <td class="n">${fmt(r["Avg 3m %"], 1)}%</td><td class="n">${fmt(r["Win 3m %"])}%</td>
+      <td class="n">${fmt(r["Avg 12m %"], 1)}%</td><td class="n">${fmt(r["Win 12m %"])}%</td>
+      <td class="n">${fmt(r["Avg worst dip next 3m %"], 1)}%</td></tr>`).join("");
+  const eps = m.episodes.map(e => `
+      <tr><td>${String(e.Date).slice(0, 10)}</td><td>${e.State}</td><td class="n">${fmt(e.Fear)}</td><td class="n">${fmt(e.Stress)}</td>
+      <td class="n">${e["3m"] == null ? "–" : fmt(e["3m"], 1) + "%"}</td><td class="n">${e["12m"] == null ? "–" : fmt(e["12m"], 1) + "%"}</td></tr>`).join("");
+  const mvrv = m.mvrv != null ? `<div class="chip">BTC MVRV <b>${fmt(m.mvrv, 2)}</b> ·
+      ${m.mvrv < m.mvrv_gate ? '<span class="ok">holders underwater ✓</span>' : 'holders still in profit'}</div>` : "";
+  const div = document.createElement("section");
+  div.className = "card";
+  div.innerHTML = `
+    <div class="top">
+      <div><div class="mkt">${title}</div><div class="px">${ticker} ${fmt(m.price, m.price < 100 ? 2 : 0)} · <span style="white-space:nowrap">as of ${m.as_of}</span></div></div>
+      <span class="pill ${stateClass(m.state)}">${m.state}</span>
+    </div>
+    <p class="meaning">${m.meaning}</p>
+    ${m.note ? `<p class="note">${m.note}</p>` : ""}
+    <div class="dials">
+      ${dial(m.fear, "Fear", "fear", m.levels, [["1d", m.fear - m.fear_1d], ["1w", m.fear - m.fear_1w], ["1m", m.fear - m.fear_1m]])}
+      ${dial(m.stress, "Stress (is it justified?)", "stress", m.levels)}
+    </div>
+    ${mvrv}
+    <h3>Exhaustion ${m.exhaustion}/3</h3>
+    <div class="pips">${m.exhaustion_signals.map(s => `<div class="pip ${s.on ? "on" : ""}"><i></i>${s.label}</div>`).join("")}</div>
+    <h3>What's driving fear</h3>${bars(fearBuckets, css("--fear"))}
+    <h3>What's driving stress</h3>${bars(stressBuckets, css("--stress"))}
+    <h3>Last 3 years</h3>
+    <div class="legend">
+      <span><i style="background:${css("--fear")}"></i>Fear</span><span><i style="background:${css("--stress")}"></i>Stress</span>
+      <span><i style="background:${css("--ink2")}"></i>${ticker} (log)</span>
+      <span><i class="sq" style="background:${css("--band-over")}"></i>Ripe – overdone</span>
+      <span><i class="sq" style="background:${css("--band-just")}"></i>Ripe – justified</span>
+      <span><i class="sq" style="background:${css("--band-turn")}"></i>Turning</span>
+    </div>
+    <div class="chart"></div>
+    <details><summary>All inputs (raw value · percentile)</summary>
+      <div class="tbl"><table><tr><th>Fear inputs</th><th class="n">Value</th><th class="n">Pctl</th></tr>${inputs("fear")}
+      <tr><th>Stress inputs</th><th class="n">Value</th><th class="n">Pctl</th></tr>${inputs("stress")}</table></div>
+    </details>
+    <details><summary>Backtest: what happened next</summary>
+      <div class="tbl"><table><tr><th>State</th><th class="n">Eps</th><th class="n">Avg 3m</th><th class="n">Win 3m</th>
+      <th class="n">Avg 12m</th><th class="n">Win 12m</th><th class="n">Worst dip 3m</th></tr>${bt}</table></div>
+      <p class="muted">Current state highlighted. "Worst dip" is the average lowest point in the 3 months after a signal day.</p>
+    </details>
+    <details><summary>Recent signals</summary>
+      <div class="tbl"><table><tr><th>Date</th><th>State</th><th class="n">Fear</th><th class="n">Stress</th><th class="n">3m</th><th class="n">12m</th></tr>${eps}</table></div>
+    </details>`;
+  return div;
+}
+
+fetch("data/latest.json", {cache: "no-store"})
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(d => {
+    const t = new Date(d.generated_utc.replace("Z", ":00Z"));
+    document.getElementById("updated").textContent = "Updated " + t.toLocaleString("en-US", {dateStyle: "medium", timeStyle: "short"});
+    const host = document.getElementById("markets");
+    d.markets.forEach(m => { const c = card(m); host.appendChild(c); historyChart(c.querySelector(".chart"), m); });
+    document.getElementById("sources").innerHTML = d.sources.map(s =>
+      `<tr><td>${s.name}</td><td class="${/^ok/.test(s.status) ? "ok" : /FAILED|no data/.test(s.status) ? "bad" : ""}">${s.status}</td></tr>`).join("");
+  })
+  .catch(e => { document.getElementById("markets").innerHTML = `<div class="err">Couldn't load data/latest.json (${e.message}). The daily job may not have run yet.</div>`; });
+</script>
+</body>
+</html>

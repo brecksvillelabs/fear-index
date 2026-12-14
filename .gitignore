@@ -1,0 +1,5 @@
+__pycache__/
+output/*
+!output/.keep
+data/cache/*.pkl
+data/cache/inputs_*.csv
