@@ -9,7 +9,7 @@
     --bg: #f6f5f2; --card: #ffffff; --ink: #1c1c1a; --ink2: #5d5c57; --ink3: #8a8882;
     --line: #e6e4de; --track: #ecebe6; --grid: #efeee9;
     --fear: #257de0; --stress: #f47230; --needle: #1c1c1a;
-    --zone-watch: #f2c14e; --zone-ripe: #e0533a; --zone-stress: #f6a679;
+    --zone-watch: #f2c14e; --zone-ripe: #e0533a; --zone-stress: #f6a679; --zone-cheap: #4cbf86; --opt: #3d3c38;
     --calm-bg: #eeede8; --calm-ink: #5d5c57;
     --watch-bg: #fdf0cc; --watch-ink: #7a5600;
     --over-bg: #d9f2e3; --over-ink: #0f6b3a;
@@ -22,7 +22,7 @@
       --bg: #141413; --card: #1e1e1c; --ink: #f0efea; --ink2: #b4b2aa; --ink3: #85837c;
       --line: #2f2f2c; --track: #2c2c29; --grid: #282826;
       --fear: #5a9ff0; --stress: #f7894f; --needle: #f0efea;
-      --zone-watch: #d9a83a; --zone-ripe: #e86a52; --zone-stress: #c9774a;
+      --zone-watch: #d9a83a; --zone-ripe: #e86a52; --zone-stress: #c9774a; --zone-cheap: #3fa574; --opt: #f0efea;
       --calm-bg: #2c2c29; --calm-ink: #b4b2aa;
       --watch-bg: #4a3a10; --watch-ink: #f6d98a;
       --over-bg: #12402a; --over-ink: #8fe0b2;
@@ -93,6 +93,13 @@
   .how { margin-top: 16px; }
   .how p, .how li { color: var(--ink2); font-size: 14px; }
   .ok { color: var(--over-ink); } .bad { color: var(--zone-ripe); }
+  .opt { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 4px; }
+  .opt-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 12px; align-items: center; }
+  .c-Wait-for-IV-crush { background: var(--watch-bg); color: var(--watch-ink); }
+  .c-Call-window { background: var(--over-bg); color: var(--over-ink); }
+  .c-Vol-cheap { background: var(--turn-bg); color: var(--turn-ink); }
+  .c-Vol-expensive { background: var(--just-bg); color: var(--just-ink); }
+  .c-Neutral, .c-n-a { background: var(--calm-bg); color: var(--calm-ink); }
   .err { padding: 20px; background: var(--card); border-radius: 12px; border: 1px solid var(--line); }
 </style>
 </head>
@@ -117,6 +124,7 @@
         <li><b>Turning</b>: was ripe within 30 days and at least 2 of 3 exhaustion signals are on.</li>
       </ul>
       <p>Crypto only counts as Ripe once BTC MVRV is below 1, meaning the average holder is underwater.</p>
+      <p><b>Option price</b> (gray dial) is how expensive options are: longer-dated implied vol, implied vs. realized vol, the VIX curve and VVIX (DVOL for crypto). At a panic low, implied vol is at its peak, so calls bought then lose value as it deflates even if the market turns. <b>Wait for IV crush</b> means fear is ripe but options are still priced for panic. <b>Call window</b> means fear was ripe recently and implied vol has started deflating.</p>
     </details>
     <details>
       <summary>Data sources</summary>
@@ -143,12 +151,14 @@ function dial(value, label, kind, levels, changes) {
   };
   const zones = kind === "fear"
     ? [[0, levels.watch, css("--track")], [levels.watch, levels.ripe, css("--zone-watch")], [levels.ripe, 100, css("--zone-ripe")]]
+    : kind === "opt"
+    ? [[0, 30, css("--zone-cheap")], [30, 65, css("--track")], [65, 100, css("--zone-ripe")]]
     : [[0, levels.justified, css("--track")], [levels.justified, 100, css("--zone-stress")]];
   const gaps = zones.map(([a, b, c], i) => arc(a + (i ? 0.6 : 0), b - (i < zones.length - 1 ? 0.6 : 0), c)).join("");
   const v = value ?? 0;
   const [ax, ay] = pt(v, r - sw / 2 - 7), [bx, by] = pt(v, r + sw / 2 + 3);
-  const color = kind === "fear" ? css("--fear") : css("--stress");
-  const ticks = (kind === "fear" ? [levels.watch, levels.ripe] : [levels.justified]).map(t => {
+  const color = kind === "fear" ? css("--fear") : kind === "opt" ? css("--opt") : css("--stress");
+  const ticks = (kind === "fear" ? [levels.watch, levels.ripe] : kind === "opt" ? [30, 65] : [levels.justified]).map(t => {
     const [tx, ty] = pt(t, r + sw / 2 + 10);
     return `<text x="${tx}" y="${ty + 4}" font-size="11" text-anchor="middle" fill="${css("--ink3")}">${t}</text>`;
   }).join("");
@@ -242,6 +252,36 @@ function historyChart(host, m) {
   hit.addEventListener("mouseleave", out); hit.addEventListener("touchend", () => setTimeout(out, 1500));
 }
 
+// ---------- options timing section
+function optionsSection(o) {
+  if (!o) return `<div class="opt"><h3>Options timing</h3><p class="muted">Implied-vol data arrives with the next daily run.</p></div>`;
+  const cls = "c-" + String(o.state).replace(/[^A-Za-z]/g, "-");
+  const bt = (o.backtest || []).map(r => `<tr class="${r["Call timing"] === o.state ? "cur" : ""}"><td>${r["Call timing"]}</td>
+      <td class="n">${fmt(r["Avg IV change next 3m %"], 1)}%</td><td class="n">${fmt(r["IV fell next 3m %"])}%</td>
+      <td class="n">${fmt(r["Avg price 3m %"], 1)}%</td><td class="n">${fmt(r["Avg price 6m %"], 1)}%</td></tr>`).join("");
+  const inputs = o.inputs.map(x => `<tr><td>${x.label}</td><td class="n">${x.raw == null ? "–" : fmt(x.raw, 2)}</td>
+      <td class="n"><b>${x.pct == null ? "n/a" : fmt(x.pct)}</b></td></tr>`).join("");
+  return `<div class="opt">
+    <h3>Options timing (for buying calls)</h3>
+    <div class="opt-row">
+      ${dial(o.cost, "Option price", "opt", {}, [["1w", o.cost - o.cost_1w]])}
+      <div><span class="pill ${cls}">${o.state}</span>
+        <p class="meaning" style="margin-top:8px">${o.meaning}</p>
+        <div class="px">${o.iv_name} ${fmt(o.iv, 1)}</div></div>
+    </div>
+    <h3>IV crush signals ${o.crush}/3</h3>
+    <div class="pips">${o.signals.map(s => `<div class="pip ${s.on ? "on" : ""}"><i></i>${s.label}</div>`).join("")}</div>
+    <details><summary>Option-price inputs</summary>
+      <div class="tbl"><table><tr><th>Input</th><th class="n">Value</th><th class="n">Pctl</th></tr>${inputs}</table></div>
+      <p class="muted">Option price 0–100: green under 30 = cheap vs. history, red over 65 = expensive. Weighted toward longer-dated implied vol, since that's what longer calls pay.</p>
+    </details>
+    <details><summary>Backtest: what implied vol did next</summary>
+      <div class="tbl"><table><tr><th>Call timing</th><th class="n">IV chg 3m</th><th class="n">IV fell</th><th class="n">Price 3m</th><th class="n">Price 6m</th></tr>${bt}</table></div>
+      <p class="muted">"Wait for IV crush" should show implied vol falling afterward. That fall is what a call bought at that moment would have lost.</p>
+    </details>
+  </div>`;
+}
+
 // ---------- market card
 function card(m) {
   const title = m.name === "equity" ? "Equities" : "Crypto";
@@ -280,6 +320,7 @@ function card(m) {
     <div class="pips">${m.exhaustion_signals.map(s => `<div class="pip ${s.on ? "on" : ""}"><i></i>${s.label}</div>`).join("")}</div>
     <h3>What's driving fear</h3>${bars(fearBuckets, css("--fear"))}
     <h3>What's driving stress</h3>${bars(stressBuckets, css("--stress"))}
+    ${optionsSection(m.options)}
     <h3>Last 3 years</h3>
     <div class="legend">
       <span><i style="background:${css("--fear")}"></i>Fear</span><span><i style="background:${css("--stress")}"></i>Stress</span>

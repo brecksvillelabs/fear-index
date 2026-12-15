@@ -277,3 +277,32 @@ def stablecoin_supply() -> pd.Series:
     return pd.Series({pd.to_datetime(int(r["date"]), unit="s"):
                       r["totalCirculatingUSD"]["peggedUSD"] for r in js})
 
+
+
+def deribit_dvol(currency: str = "BTC") -> pd.Series:
+    """Deribit DVOL (crypto VIX), daily close. Cached; history from 2021."""
+    path = C.HISTORY_DIR / f"dvol_{currency.lower()}.csv"
+    old = (pd.read_csv(path, index_col=0, parse_dates=True).iloc[:, 0]
+           if path.exists() else None)
+    start = (old.index[-1] - pd.Timedelta(days=3)) if old is not None else pd.Timestamp("2021-03-01")
+    now = pd.Timestamp.utcnow().tz_localize(None)
+    url = "https://www.deribit.com/api/v2/public/get_volatility_index_data"
+    rows = {}
+    t0 = start
+    while t0 < now:
+        t1 = min(t0 + pd.Timedelta(days=300), now)
+        res = _get(url, params={"currency": currency, "resolution": "1D",
+                                "start_timestamp": int(t0.timestamp() * 1000),
+                                "end_timestamp": int(t1.timestamp() * 1000)}).json().get("result", {})
+        for r in res.get("data", []):
+            rows[pd.to_datetime(r[0], unit="ms").normalize()] = float(r[4])   # close
+        t0 = t1
+        time.sleep(0.15)
+    if not rows and old is None:
+        raise ValueError("Deribit returned no DVOL data")
+    s = pd.Series(rows).sort_index()
+    if old is not None:
+        s = pd.concat([old, s])
+        s = s[~s.index.duplicated(keep="last")].sort_index()
+    s.to_frame(f"dvol_{currency.lower()}").to_csv(path)
+    return s

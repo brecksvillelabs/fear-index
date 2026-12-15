@@ -31,6 +31,18 @@ EQUITY_SPEC = {
     "claims":         ("stress", "Economy", "Jobless claims 4-wk avg vs 1-yr low"),
 }
 
+# Option-price inputs (higher = options more expensive). Not part of fear/stress.
+EQUITY_VOL_SPEC = {
+    "iv_long":   (2.0, "Longer-dated implied vol (VIX6M; VIX3M if missing)"),
+    "iv_vs_rv":  (1.0, "VIX vs S&P 20-day realized vol (ratio)"),
+    "vix_term":  (1.0, "VIX / VIX3M (>1 = panic pricing)"),
+    "vvix":      (1.0, "VVIX (vol of vol)"),
+}
+CRYPTO_VOL_SPEC = {
+    "dvol":       (2.0, "BTC implied vol (Deribit DVOL)"),
+    "dvol_vs_rv": (1.0, "DVOL vs BTC 30-day realized vol (ratio)"),
+}
+
 CRYPTO_SPEC = {
     "crypto_fg":      ("fear",   "Sentiment", "Crypto Fear & Greed, inverted"),
     "btc_drawdown":   ("fear",   "Price", "BTC % below 1-yr high"),
@@ -69,6 +81,10 @@ def equity_inputs() -> tuple[pd.Series, pd.DataFrame]:
     X["vix"] = _align(vix, idx)
     X["vix_term"] = _align(vix, idx) / _align(vix3m, idx)
     X["vvix"] = _align(vvix, idx)
+    vix6m = S.safe("VIX6M", S.yahoo, "^VIX6M")
+    X["iv_long"] = _align(vix6m, idx).fillna(_align(vix3m, idx)) if vix6m is not None else _align(vix3m, idx)
+    rv20 = np.log(spx / spx.shift(1)).rolling(20).std() * np.sqrt(252) * 100
+    X["iv_vs_rv"] = X["vix"] / rv20.replace(0, np.nan)
     X["spx_drawdown"] = _dd(spx)
 
     # breadth: your CSVs win, else compute from constituents
@@ -111,7 +127,7 @@ def equity_inputs() -> tuple[pd.Series, pd.DataFrame]:
         X["claims"] = _align((c4 / c4.rolling(52, min_periods=26).min() - 1) * 100, idx)
     else:
         X["claims"] = np.nan
-    return spx, X[list(EQUITY_SPEC)]
+    return spx, X[list(dict.fromkeys(list(EQUITY_SPEC) + list(EQUITY_VOL_SPEC)))]
 
 
 def crypto_inputs(equity_stress: pd.Series | None) -> tuple[pd.Series, pd.DataFrame]:
@@ -138,7 +154,11 @@ def crypto_inputs(equity_stress: pd.Series | None) -> tuple[pd.Series, pd.DataFr
     else:
         X["active_addr"] = np.nan
     X["macro_stress"] = _align(equity_stress, idx) if equity_stress is not None else np.nan
-    return btc, X[list(CRYPTO_SPEC)]
+    dv = S.safe("BTC DVOL (Deribit)", S.deribit_dvol)
+    X["dvol"] = _align(dv, idx)
+    rv30 = np.log(btc / btc.shift(1)).rolling(30).std() * np.sqrt(365) * 100
+    X["dvol_vs_rv"] = X["dvol"] / rv30.replace(0, np.nan)
+    return btc, X[list(CRYPTO_SPEC) + list(CRYPTO_VOL_SPEC)]
 
 
 # ---------------------------------------------------------------- demo data

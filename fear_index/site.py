@@ -10,9 +10,43 @@ import pandas as pd
 from . import config as C
 from . import sources as S
 from .report import MEANING
-from .scoring import ripe_level
+from .scoring import CALL_MEANING, option_backtest, ripe_level
 
 SITE_DATA = C.ROOT / "docs" / "data"
+
+OPT_LABELS = {
+    "iv_off_peak": "Implied vol 20%+ off its recent spike",
+    "curve_contango": "VIX curve back in contango (VIX/VIX3M < 0.92)",
+    "iv_below_90d_avg": "DVOL below its 90-day average",
+    "iv_near_realized": "Implied vol within 10% of realized (not overpaying)",
+}
+
+
+def _options(res: dict, i, history_years: int = 3):
+    op = res.get("opt")
+    if op is None or op["cost"].loc[:i].notna().sum() == 0:
+        return None
+    j = op["cost"].loc[:i].last_valid_index()
+    Sg = op["signals"]
+    inputs = [{"label": desc, "raw": _num(res["raw_full"][c].loc[:j].dropna().iloc[-1]) if c in res["raw_full"] and res["raw_full"][c].loc[:j].notna().any() else None,
+               "pct": _num(op["pct"][c].loc[:j].dropna().iloc[-1], 0) if c in op["pct"] and op["pct"][c].loc[:j].notna().any() else None}
+              for c, (_, desc) in op["spec"].items()]
+    cut = j - pd.DateOffset(years=history_years)
+    h = pd.DataFrame({"c": op["cost"], "iv": op["iv"], "st": op["state"]}).loc[cut:j].dropna(subset=["c"])
+    bt = option_backtest(res, C.CRYPTO_HORIZONS if res["name"] == "crypto" else C.EQUITY_HORIZONS)
+    return {
+        "as_of": j.strftime("%Y-%m-%d"), "cost": _num(op["cost"].loc[j], 1),
+        "cost_1w": _num(op["cost"].iloc[max(op["cost"].index.get_loc(j) - (7 if res["name"] == "crypto" else 5), 0)], 1),
+        "iv": _num(op["iv"].loc[:j].dropna().iloc[-1], 1) if op["iv"].loc[:j].notna().any() else None,
+        "iv_name": "VIX6M" if res["name"] == "equity" else "DVOL",
+        "state": op["state"].loc[j], "meaning": CALL_MEANING.get(op["state"].loc[j], ""),
+        "crush": int(op["crush"].loc[j]),
+        "signals": [{"label": OPT_LABELS.get(c, c), "on": bool(Sg[c].loc[j])} for c in Sg.columns],
+        "inputs": inputs,
+        "history": [[d.strftime("%Y-%m-%d"), _num(r.c, 1), _num(r.iv, 1), r.st] for d, r in h.iterrows()],
+        "backtest": json.loads(bt.to_json(orient="records", double_precision=1)) if len(bt) else [],
+    }
+
 
 EXH_LABELS = {
     "fear_rolling_over": "Fear rolling off its peak",
@@ -90,6 +124,7 @@ def _market(res: dict, bt: tuple, history_years: int = 3) -> dict:
         "buckets": buckets, "inputs": inputs, "history": history,
         "backtest": json.loads(summary.to_json(orient="records", double_precision=1)),
         "episodes": json.loads(ep.to_json(orient="records", date_format="iso", double_precision=1)),
+        "options": _options(res, i),
         **extra,
     }
 

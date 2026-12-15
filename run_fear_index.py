@@ -38,7 +38,7 @@ def main():
     else:
         spx, EX = build.equity_inputs()
 
-    eq = scoring.run_market("equity", spx, EX, build.EQUITY_SPEC)
+    eq = scoring.run_market("equity", spx, EX, build.EQUITY_SPEC, build.EQUITY_VOL_SPEC)
 
     if not (args.demo or args.offline):
         btc, KX = build.crypto_inputs(eq["stress"])
@@ -46,7 +46,7 @@ def main():
     KX["macro_stress"] = eq["stress"].reindex(KX.index, method="ffill")
     if not (args.demo or args.offline):
         KX.assign(_price=btc).to_csv(saved_cr)
-    cr = scoring.run_market("crypto", btc, KX, build.CRYPTO_SPEC)
+    cr = scoring.run_market("crypto", btc, KX, build.CRYPTO_SPEC, build.CRYPTO_VOL_SPEC)
 
     results = [eq, cr]
     bts = {"equity": scoring.backtest(eq, C.EQUITY_HORIZONS),

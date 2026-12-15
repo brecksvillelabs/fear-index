@@ -54,6 +54,13 @@ def text_summary(results: list[dict]) -> str:
             + (f" ({', '.join(L['exh_detail'])})" if L["exh_detail"] else ""),
             f"  {MEANING.get(L['state'], '')}",
             "  Most fearful inputs: " + "; ".join(f"{d} {v}" for _, d, v in L["top"]),
+        ]
+        op = res.get("opt")
+        if op is not None and op["cost"].notna().any():
+            j = op["cost"].last_valid_index()
+            lines.append(f"  Options: {op['state'].loc[j]} | option price {op['cost'].loc[j]:.0f}/100"
+                         f" | IV crush signals {int(op['crush'].loc[j])}/3")
+        lines += [
             "",
         ]
     return "\n".join(lines)
@@ -171,6 +178,11 @@ def workbook(results: list[dict], backtests: dict, path):
         H = pd.concat([H, res["buckets"].round(1)], axis=1).dropna(subset=["Fear"])
         _sheet_from_df(wb, f"{nm} history", H.iloc[::-1],
                        pct_cols=["Fear", "Stress"] + list(res["buckets"].columns), state_col="State")
+        op = res.get("opt")
+        if op is not None:
+            O = pd.DataFrame({"Option price": op["cost"], "Crush signals": op["crush"],
+                              "Call timing": op["state"], "Implied vol": op["iv"]}).dropna(subset=["Option price"])
+            _sheet_from_df(wb, f"{nm} options", O.iloc[::-1].round(2), pct_cols=["Option price"])
         summ, ep = backtests[res["name"]]
         _sheet_from_df(wb, f"{nm} backtest", summ, index=False, widths={"State": 22})
         _sheet_from_df(wb, f"{nm} episodes", ep.iloc[::-1], pct_cols=["Fear", "Stress"], state_col="State")

@@ -97,7 +97,9 @@ def states(fear: pd.Series, stress: pd.Series, exh: pd.DataFrame, ripe_at: float
     return st
 
 
-def run_market(name: str, price: pd.Series, X: pd.DataFrame, spec: dict) -> dict:
+def run_market(name: str, price: pd.Series, X: pd.DataFrame, spec: dict,
+               vol_spec: dict | None = None) -> dict:
+    X_full = X
     X = X.reindex(columns=list(spec))   # any input missing from this run becomes NaN
     res = score(X, spec, calendar_days=(name == "crypto"))
     res["stress"] = apply_overrides(res["stress"], name)
@@ -108,8 +110,14 @@ def run_market(name: str, price: pd.Series, X: pd.DataFrame, spec: dict) -> dict
     res["state"] = states(res["fear"], res["stress"], res["exh"], ripe_level(name), gate)
     res["price"] = price
     res["raw"] = X
+    res["raw_full"] = X_full
     res["spec"] = spec
     res["name"] = name
+    res["opt"] = None
+    if vol_spec:
+        need = {"equity": ["iv_long", "vix", "vix_term", "iv_vs_rv"], "crypto": ["dvol", "dvol_vs_rv"]}[name]
+        if all(c in X_full for c in need):
+            res["opt"] = option_price(name, X_full, vol_spec, res["fear"])
     return res
 
 
@@ -152,3 +160,72 @@ def _episode_starts(mask: pd.Series, gap: int = 20) -> pd.Series:
     m = mask.fillna(False).astype(bool)
     prior = m.shift(1, fill_value=False).astype(int).rolling(gap, min_periods=1).max().astype(bool)
     return m & ~prior
+
+
+# ---------------------------------------------------------------- option price / call timing
+CALL_STATES = ["Wait for IV crush", "Call window", "Vol cheap", "Vol expensive", "Neutral"]
+
+CALL_MEANING = {
+    "Wait for IV crush": "Fear is ripe but options are priced for panic. Calls bought now lose value as volatility deflates, even if the market turns. Wait for the crush signals.",
+    "Call window": "Fear was ripe recently and implied vol has started deflating. Calls cost less, so a rebound shows up in their price.",
+    "Vol cheap": "Options are cheap versus history, but there's no fear setup right now.",
+    "Vol expensive": "Options are expensive and there's no fear setup. Poor time to buy premium.",
+    "Neutral": "Option prices are middling.",
+    "n/a": "Not enough implied-vol data.",
+}
+
+
+def option_price(name: str, X: pd.DataFrame, vspec: dict, fear: pd.Series) -> dict | None:
+    cols = [c for c in vspec if c in X and X[c].notna().sum() >= C.MIN_PERIODS]
+    if not cols:
+        return None
+    k = 365 / 252 if name == "crypto" else 1.0
+    win = int(C.FEAR_WINDOW * k)
+    P = pd.DataFrame({c: pct_rank(X[c], win) for c in cols})
+    w = pd.Series({c: vspec[c][0] for c in cols})
+    cost = (P.mul(w, axis=1).sum(axis=1, min_count=1) / P.notna().mul(w, axis=1).sum(axis=1)).ewm(span=3, min_periods=1).mean()
+
+    iv = X["iv_long"] if name == "equity" else X["dvol"]
+    spot_iv = X["vix"] if name == "equity" else X["dvol"]
+    ratio = X["iv_vs_rv"] if name == "equity" else X["dvol_vs_rv"]
+    mx20 = spot_iv.rolling(20, min_periods=5).max()
+    hi_bar = spot_iv.rolling(win, min_periods=C.MIN_PERIODS).quantile(0.8)
+    Sg = pd.DataFrame(index=X.index)
+    Sg["iv_off_peak"] = (mx20 >= hi_bar) & (spot_iv <= mx20 * 0.8)
+    if name == "equity":
+        Sg["curve_contango"] = X["vix_term"] < 0.92
+    else:
+        Sg["iv_below_90d_avg"] = spot_iv < spot_iv.rolling(90, min_periods=30).mean()
+    Sg["iv_near_realized"] = ratio <= 1.1
+    crush = Sg.sum(axis=1).astype(int)
+
+    recent = fear.reindex(X.index).rolling(30, min_periods=1).max() >= ripe_level(name)
+    st = pd.Series("Neutral", index=X.index, dtype=object)
+    st[(~recent) & (cost <= 30)] = "Vol cheap"
+    st[(~recent) & (cost >= 70)] = "Vol expensive"
+    st[recent & ((crush >= 2) | (cost < 55))] = "Call window"
+    st[recent & (cost >= 65) & (crush < 2)] = "Wait for IV crush"
+    st[cost.isna()] = "n/a"
+    return {"cost": cost, "pct": P, "signals": Sg, "crush": crush, "state": st, "iv": iv, "spec": vspec}
+
+
+def option_backtest(res: dict, horizons: dict) -> pd.DataFrame:
+    op = res.get("opt")
+    if op is None:
+        return pd.DataFrame()
+    px, iv, st = res["price"], op["iv"], op["state"]
+    h3 = list(horizons.values())[1]
+    h6 = list(horizons.values())[2]
+    iv_chg = (iv.shift(-h3) / iv - 1) * 100
+    px3 = (px.shift(-h3) / px - 1) * 100
+    px6 = (px.shift(-h6) / px - 1) * 100
+    rows = []
+    for s in CALL_STATES:
+        m = st == s
+        if not m.any():
+            continue
+        rows.append({"Call timing": s, "Days": int(m.sum()),
+                     "Avg IV change next 3m %": iv_chg[m].mean(),
+                     "IV fell next 3m %": (iv_chg[m].dropna() < 0).mean() * 100,
+                     "Avg price 3m %": px3[m].mean(), "Avg price 6m %": px6[m].mean()})
+    return pd.DataFrame(rows)

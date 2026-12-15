@@ -26,6 +26,25 @@ and Stress scores. A source that fails just drops out for that run.
 | Ripe - justified | Fear >= 85, Stress >= 70 | Real damage underneath (2008, 2020, FTX). Scale in smaller and slower; expect bigger dips |
 | **Turning** | Ripe in the last 30 days, Fear back under 85, 2 of 3 exhaustion signals | Later than the low, but confirmed |
 
+## Option price dial (timing call purchases)
+
+At a panic low, implied volatility peaks. A call bought then can lose value as implied vol
+deflates, even when the market turns (IV crush). The option-price dial (0-100) ranks
+longer-dated implied vol (VIX6M), VIX vs. realized vol, the VIX curve and VVIX for
+equities, and Deribit DVOL vs. realized vol for crypto. Under 30 = cheap, over 65 = expensive.
+
+| Call timing | Rule |
+|---|---|
+| Wait for IV crush | Fear was ripe in the last 30 days, option price >= 65, fewer than 2 crush signals |
+| Call window | Fear was ripe in the last 30 days, and 2+ crush signals or option price < 55 |
+| Vol cheap / Vol expensive | No fear setup; option price <= 30 / >= 70 |
+
+Crush signals: implied vol 20%+ off its recent spike; VIX curve back in contango (crypto:
+DVOL below its 90-day average); implied vol within 10% of realized.
+
+Equity backtest 2008-2026: after "Wait for IV crush" days, implied vol fell over the next
+3 months 82% of the time (avg -14.6%). After "Call window" days it was roughly flat (+1.9%).
+
 ## Dashboard website (GitHub Pages)
 
 `docs/index.html` is a phone-friendly page with Fear and Stress dials for each market,
